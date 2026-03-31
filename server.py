@@ -14,12 +14,18 @@ def get_stream():
     if 'youtube.com' not in url and 'youtu.be' not in url:
         return jsonify({'error': 'Bukan URL YouTube'}), 400
 
+    # TRIK 1: Pose sebagai iPhone
     ydl_opts = {
         'format': 'best[height<=720][ext=mp4]',
         'noplaylist': True,
         'quiet': True,
         'no_warnings': True,
+        'extractor_args': {'youtube': {'player_client': 'ios'}},
+        'http_headers': {
+            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+        }
     }
+
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
@@ -31,6 +37,27 @@ def get_stream():
                 'video_id': info.get('id', ''),
             })
     except Exception as e:
+        error_msg = str(e).lower()
+
+        # TRIK 2: Kalau iPhone ditolak, pose sebagai Android
+        if 'bot' in error_msg or 'sign in' in error_msg:
+            ydl_opts['extractor_args'] = {'youtube': {'player_client': 'android'}}
+            ydl_opts['http_headers'] = {
+                'User-Agent': 'com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip'
+            }
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(url, download=False)
+                    return jsonify({
+                        'url': info['url'],
+                        'title': info.get('title', ''),
+                        'duration': info.get('duration', 0),
+                        'thumbnail': info.get('thumbnail', ''),
+                        'video_id': info.get('id', ''),
+                    })
+            except Exception as e2:
+                return jsonify({'error': f'Di-block YouTube. Coba video lain. Detail: {str(e2)}'}), 500
+
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
